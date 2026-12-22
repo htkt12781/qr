@@ -1008,6 +1008,7 @@ button{font-family:inherit}
           <label class="f" style="margin:0">Cách chia
             <select id="q_staffMode">
               <option value="sheet">Đều theo số tờ A4</option>
+              <option value="status">Theo trạng thái (nhiều đến ít, mỗi tờ một trạng thái)</option>
               <option value="row">Đều theo số code</option>
               <option value="group">Theo nhóm hàng (trọn nhóm)</option>
             </select>
@@ -1938,6 +1939,18 @@ button{font-family:inherit}
     }
     return out;
   }
+  function statusPages(list) {
+    var m = new Map();
+    list.forEach(function (it) {
+      var k = it.status || NOSTATUS;
+      if (!m.has(k)) m.set(k, []);
+      m.get(k).push(it);
+    });
+    var keys = Array.from(m.keys()).sort(function (a, b) { return m.get(b).length - m.get(a).length || a.localeCompare(b, 'vi'); });
+    var pages = [];
+    keys.forEach(function (k) { chunk(m.get(k), ROWS_PER_PAGE).forEach(function (c) { pages.push(c); }); });
+    return pages;
+  }
   function personStat(items) {
     var g = new Map(), s = new Map();
     items.forEach(function (it) {
@@ -1953,13 +1966,23 @@ button{font-family:inherit}
       return { on: false, people: null, mode: '', pages: chunk(list, ROWS_PER_PAGE).map(function (c) { return { items: c, label: '' }; }) };
     }
     var mode = (st.mode === 'group' && !hasGr()) ? 'row' : st.mode;
-    var parts = allocate(list, st.n, mode), people = [], pages = [];
+    if (mode === 'status' && !hasSt()) mode = 'sheet';
+    var parts, sets = null;
+    if (mode === 'status') {
+      var sp = statusPages(list), n = st.n, base = Math.floor(sp.length / n), extra = sp.length % n, pos = 0;
+      sets = []; parts = [];
+      for (var q = 0; q < n; q++) {
+        var cnt = base + (q < extra ? 1 : 0), mine = sp.slice(pos, pos + cnt); pos += cnt;
+        sets.push(mine); parts.push([].concat.apply([], mine));
+      }
+    } else parts = allocate(list, st.n, mode);
+    var people = [], pages = [];
     parts.forEach(function (items, i) {
-      var name = personName(i), cs = chunk(items, ROWS_PER_PAGE);
+      var name = personName(i), cs = sets ? sets[i] : chunk(items, ROWS_PER_PAGE);
       people.push({ name: name, items: items, stat: personStat(items) });
       if (only != null && only !== i) return;
       cs.forEach(function (c, k) {
-        pages.push({ items: c, person: i, label: name + ' · Tờ ' + (k + 1) + '/' + cs.length + ' · ' + c.length + ' code' });
+        pages.push({ items: c, person: i, label: name + ' · Tờ ' + (k + 1) + '/' + cs.length + ' · ' + c.length + ' code' + (mode === 'status' ? ' · ' + (c[0].status || NOSTATUS) : '') });
       });
     });
     return { on: true, people: people, mode: mode, pages: pages };
@@ -1986,7 +2009,9 @@ button{font-family:inherit}
     var n = plan.people.length;
 
     var note = '';
-    if (S.staff.mode === 'group' && !hasGr()) note = 'Chưa chọn cột Nhóm hàng nên tạm chia đều theo số code.';
+    if (S.staff.mode === 'status' && !hasSt()) note = 'Chưa có cột Trạng thái nên tạm chia đều theo số tờ.';
+    else if (plan.mode === 'status') note = 'Trạng thái nhiều code nhất xếp trước. Mỗi tờ A4 chỉ có một trạng thái nên tờ cuối của mỗi trạng thái có thể còn trống một phần (tổng ' + plan.people.reduce(function (a, p) { return a + p.stat.sheets; }, 0) + ' tờ).';
+    else if (S.staff.mode === 'group' && !hasGr()) note = 'Chưa chọn cột Nhóm hàng nên tạm chia đều theo số code.';
     else if (plan.mode === 'group') {
       var ng = mx.gk.length;
       note = ng < n ? 'Chỉ có ' + ng + ' nhóm hàng nên ' + (n - ng) + ' người sẽ không được giao việc. Hãy giảm số người hoặc đổi cách chia.' : 'Mỗi nhóm hàng được giao trọn cho một người, số code giữa các người cân bằng tương đối.';
