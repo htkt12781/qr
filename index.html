@@ -582,7 +582,7 @@ button{font-family:inherit}
 #view-qr .merge-banner{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--a1);background:var(--soft);border-radius:12px;margin-bottom:14px}
 #view-qr .merge-banner[hidden]{display:none}
 #view-qr .merge-banner div{flex:1;min-width:220px}
-#view-qr #q_sConfig.merged>*:not(h2):not(.merge-banner):not(#q_statusBox){display:none}
+#view-qr #q_sConfig.merged>*:not(h2):not(.merge-banner):not(#q_statusBox):not(#q_imeiBox){display:none}
 
 </style>
 <style id="pageStyle">@page{size:A4 portrait;margin:0}</style>
@@ -990,6 +990,11 @@ button{font-family:inherit}
           <label class="chip"><input type="checkbox" id="q_chkDedupe" /> Bỏ dòng trùng nhau</label>
           <p class="field-note">Giữ lại dòng đầu tiên khi mã QR, tên, số lượng và trạng thái giống hệt nhau.</p>
         </div>
+      </div>
+
+      <div id="q_imeiBox" style="margin-top:12px">
+        <label class="chip"><input type="checkbox" id="q_chkImei" /> Sản phẩm không IMEI</label>
+        <p class="field-note">Chỉ in và xuất các dòng mà tên sản phẩm không có chữ “IMEI” (không phân biệt hoa thường).</p>
       </div>
 
       <span class="lbl">Xem nhanh dữ liệu</span>
@@ -1812,6 +1817,13 @@ button{font-family:inherit}
       items.push({ qr: text, name: name, qty: qty, status: cell(r, S.statusCol), group: cell(r, S.groupCol) });
     });
 
+    S.imeiSkipped = 0;
+    if ($('chkImei').checked) {
+      var before = items.length;
+      items = items.filter(function (it) { return norm(it.name).indexOf('imei') < 0; });
+      S.imeiSkipped = before - items.length;
+    }
+
     // Thống nhất trạng thái: các giá trị chỉ khác hoa/thường, dấu, khoảng trắng được gộp về dạng phổ biến nhất
     if (S.norm && hasSt()) {
       var groups = new Map();
@@ -2136,6 +2148,12 @@ button{font-family:inherit}
   function applyOverride(reset) {
     S.norm = $('chkNorm').checked;
     var items = S.ov.items.map(function (it) { return { qr: it.qr, name: it.name, qty: it.qty, status: it.status, group: it.group, src: it.src }; });
+    S.imeiSkipped = 0;
+    if ($('chkImei').checked) {
+      var before = items.length;
+      items = items.filter(function (it) { return norm(it.name).indexOf('imei') < 0; });
+      S.imeiSkipped = before - items.length;
+    }
     if (S.norm) { canonField(items, 'status'); canonField(items, 'group'); }
     S.ov.st = items.some(function (i) { return i.status; });
     S.ov.gr = items.some(function (i) { return i.group; });
@@ -2223,6 +2241,7 @@ button{font-family:inherit}
     var info = '<b>' + list.length + '</b> dòng · <b>' + pages.length + '</b> trang A4 (' + ROWS_PER_PAGE + ' dòng/trang)';
     if (plan.on) info += ' · chia cho <b>' + S.staff.n + '</b> người' + (S.staff.view != null && plan.people[S.staff.view] ? ' · đang xem: <b>' + esc(plan.people[S.staff.view].name) + '</b>' : '');
     if (S.skipped) info += ' · bỏ qua ' + S.skipped + ' dòng không có nội dung QR';
+    if (S.imeiSkipped) info += ' · bỏ ' + S.imeiSkipped + ' dòng có IMEI';
     if (S.dups) info += ' · bỏ ' + S.dups + ' dòng trùng';
     $('actMsg').textContent = '';
 
@@ -2432,6 +2451,7 @@ button{font-family:inherit}
     $('chkHeader').checked = true;
     $('chkNorm').checked = true;
     $('chkDedupe').checked = false;
+    $('chkImei').checked = false;
     $('selCase').value = 'keep';
     S.dups = 0; S.norm = true; S.caseMode = 'keep';
     $('selSep').selectedIndex = 0;
@@ -2482,7 +2502,7 @@ button{font-family:inherit}
     guessMapping(); buildMappingUI(); onMapChange(true);
   });
   $('selSep').addEventListener('change', function () { onMapChange(false); });
-  ['chkNorm', 'selCase', 'chkDedupe'].forEach(function (id) {
+  ['chkNorm', 'selCase', 'chkDedupe', 'chkImei'].forEach(function (id) {
     $(id).addEventListener('change', function () { onMapChange(false); });
   });
   ['selName', 'selQty', 'selStatus', 'selGroup'].forEach(function (id) {
